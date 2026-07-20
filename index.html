@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CPBL ABS 挑戰模擬器 (帶音效版)</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+        }
+
+        body {
+            background-color: #ffffff;
+            color: #333333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        /* 視訊畫面容器 */
+        .stage-container {
+            position: relative;
+            width: 854px;
+            height: 480px;
+            background: #ffffff;
+            border: 4px solid #e0e0e0;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 1. ABS 炫彩動畫過場 */
+        .transition-overlay {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s;
+            overflow: hidden;
+        }
+
+        .transition-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .sunburst {
+            position: absolute;
+            width: 200%;
+            height: 200%;
+            background: repeating-conic-gradient(
+                rgba(255, 255, 255, 0.12) 0deg 15deg,
+                transparent 15deg 30deg
+            );
+            animation: rotateSunburst 8s linear infinite;
+        }
+
+        @keyframes rotateSunburst {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .abs-logo-box {
+            position: relative;
+            z-index: 2;
+            background: linear-gradient(180deg, #ffcc00 0%, #ff9900 100%);
+            border: 6px solid #ffffff;
+            padding: 15px 50px;
+            border-radius: 25px;
+            text-align: center;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+            transform: scale(0) rotate(-10deg);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .transition-overlay.active .abs-logo-box {
+            transform: scale(1) rotate(-3deg);
+            animation: pulseLogo 0.8s ease-in-out infinite alternate;
+        }
+
+        @keyframes pulseLogo {
+            0% { transform: scale(1) rotate(-3deg); }
+            100% { transform: scale(1.05) rotate(-3deg); }
+        }
+
+        .abs-logo-box h1 {
+            font-size: 70px;
+            font-weight: 900;
+            color: #003366;
+            text-shadow: 2px 2px 0 #ffffff;
+            letter-spacing: 4px;
+            line-height: 1;
+        }
+
+        .abs-logo-box h2 {
+            font-size: 38px;
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+            margin-top: 5px;
+            letter-spacing: 6px;
+        }
+
+        /* 2. 左上角標籤 */
+        .info-card {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: linear-gradient(135deg, #1565c0, #0d47a1);
+            border-left: 5px solid #64b5f6;
+            padding: 10px 20px;
+            border-radius: 6px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 10;
+        }
+
+        .info-card .tag {
+            font-size: 16px;
+            font-weight: 900;
+            color: #ffffff;
+            letter-spacing: 2px;
+        }
+
+        /* 3. 簡潔的電子好球帶與本壘板 */
+        .camera-view {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: #ffffff;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .strike-zone {
+            position: relative;
+            width: 160px;
+            height: 220px;
+            border: 4px solid #1e88e5;
+            background: rgba(30, 136, 229, 0.08);
+            box-shadow: 0 0 20px rgba(30, 136, 229, 0.2);
+            border-radius: 4px;
+        }
+
+        .home-plate {
+            width: 100px;
+            height: 50px;
+            background: #e0e0e0;
+            border: 2px solid #757575;
+            margin-top: 15px;
+            clip-path: polygon(50% 100%, 100% 35%, 100% 0%, 0% 0%, 0% 35%);
+        }
+
+        /* 4. 棒球層 (正圓) */
+        .baseball-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .baseball {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            box-shadow: inset -3px -3px 6px rgba(0, 0, 0, 0.35), 0 6px 12px rgba(0,0,0,0.25);
+            opacity: 0;
+            transform: translate(-50%, -50%);
+        }
+
+        /* 5. 左下角判決結果卡片 */
+        .result-panel {
+            position: absolute;
+            bottom: 25px;
+            left: 25px;
+            background: #064e3b;
+            border: 2px solid #10b981;
+            border-radius: 12px;
+            padding: 10px 20px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.3s ease;
+            z-index: 60;
+        }
+
+        .result-panel.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .result-panel.strike {
+            background: #7f1d1d;
+            border-color: #ef4444;
+        }
+
+        .ball-icon {
+            width: 40px;
+            height: 40px;
+            background: #ffffff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .result-info .type {
+            font-size: 24px;
+            font-weight: 900;
+            color: #ffffff;
+            line-height: 1;
+        }
+
+        .result-info .detail {
+            font-size: 13px;
+            color: #a7f3d0;
+            margin-top: 4px;
+            font-weight: bold;
+        }
+
+        .result-panel.strike .detail {
+            color: #fca5a5;
+        }
+
+        /* 控制列 */
+        .control-bar {
+            margin-top: 20px;
+            display: flex;
+            gap: 15px;
+        }
+
+        .btn {
+            padding: 12px 28px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #ffffff;
+            background: #1976d2;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(25px, 118, 210, 0.3);
+            transition: transform 0.1s, background 0.2s;
+        }
+
+        .btn:active { transform: scale(0.98); }
+
+        .btn-strike {
+            background: #d32f2f;
+            box-shadow: 0 4px 10px rgba(211, 47, 47, 0.3);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="stage-container">
+        <div class="transition-overlay" id="transitionOverlay">
+            <div class="sunburst"></div>
+            <div class="abs-logo-box">
+                <h1>ABS</h1>
+                <h2>挑戰</h2>
+            </div>
+        </div>
+
+        <div class="info-card">
+            <div class="tag">ABS 挑戰紀錄</div>
+        </div>
+
+        <div class="camera-view">
+            <div class="strike-zone" id="strikeZone"></div>
+            <div class="home-plate"></div>
+        </div>
+
+        <div class="baseball-overlay">
+            <div class="baseball" id="baseball"></div>
+        </div>
+
+        <div class="result-panel" id="resultPanel">
+            <div class="ball-icon">⚾</div>
+            <div class="result-info">
+                <div class="type" id="resType">壞球</div>
+                <div class="detail" id="resDetail">距離好球帶 40.6 公分</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="control-bar">
+        <button class="btn" onclick="playABS('BALL')">模擬隨機壞球 🔊</button>
+        <button class="btn btn-strike" onclick="playABS('STRIKE')">模擬隨機好球 🔊</button>
+    </div>
+
+    <script>
+        const brightColors = [
+            '#ffea00', '#00e676', '#ff9100', '#ff1744', 
+            '#00e5ff', '#e040fb', '#ccff00', '#ff3d00'
+        ];
+
+        // Web Audio API 音效合成器
+        let audioCtx = null;
+
+        function getAudioContext() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        // 1. ABS 動畫登場音效 (昂揚和絃)
+        function playIntroSound() {
+            const ctx = getAudioContext();
+            const now = ctx.currentTime;
+            
+            [261.63, 329.63, 392.00, 523.25].forEach((freq, idx) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+                
+                gain.gain.setValueAtTime(0.15, now + idx * 0.08);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.4);
+                
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                
+                osc.start(now + idx * 0.08);
+                osc.stop(now + idx * 0.08 + 0.4);
+            });
+        }
+
+        // 2. 投球飛掠音效 (呼嘯聲)
+        function playSwooshSound() {
+            const ctx = getAudioContext();
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(150, now);
+            osc.frequency.exponentialRampToValueAtTime(600, now + 0.2);
+            osc.frequency.exponentialRampToValueAtTime(200, now + 0.4);
+
+            gain.gain.setValueAtTime(0.01, now);
+            gain.gain.linearRampToValueAtTime(0.2, now + 0.2);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            osc.start(now);
+            osc.stop(now + 0.4);
+        }
+
+        // 3. 判決結果音效 (好球/壞球不同音調)
+        function playResultSound(type) {
+            const ctx = getAudioContext();
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            if (type === 'STRIKE') {
+                // 好球：高昂叮咚兩聲
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(587.33, now); // D5
+                osc.frequency.setValueAtTime(880, now + 0.15); // A5
+
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+            } else {
+                // 壞球：低沉雙音
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, now); // A3
+                osc.frequency.setValueAtTime(174.61, now + 0.15); // F3
+
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+            }
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            osc.start(now);
+            osc.stop(now + 0.5);
+        }
+
+        function playABS(type) {
+            const overlay = document.getElementById('transitionOverlay');
+            const resultPanel = document.getElementById('resultPanel');
+            const ball = document.getElementById('baseball');
+            const resType = document.getElementById('resType');
+            const resDetail = document.getElementById('resDetail');
+
+            // 重置
+            resultPanel.classList.remove('show');
+            ball.style.opacity = '0';
+
+            // 隨機顏色
+            const randomColor = brightColors[Math.floor(Math.random() * brightColors.length)];
+            ball.style.backgroundColor = randomColor;
+
+            let endX, endY, distance;
+
+            if (type === 'BALL') {
+                const side = Math.floor(Math.random() * 4);
+                if (side === 0) {
+                    endX = 427 - (100 + Math.random() * 70);
+                    endY = 215 + (Math.random() * 140 - 70);
+                } else if (side === 1) {
+                    endX = 427 + (100 + Math.random() * 70);
+                    endY = 215 + (Math.random() * 140 - 70);
+                } else if (side === 2) {
+                    endX = 427 + (Math.random() * 140 - 70);
+                    endY = 215 - (130 + Math.random() * 60);
+                } else {
+                    endX = 427 + (Math.random() * 140 - 70);
+                    endY = 215 + (130 + Math.random() * 60);
+                }
+                distance = ((Math.abs(endX - 427) + Math.abs(endY - 215)) * 0.3).toFixed(1);
+            } else {
+                endX = 365 + Math.random() * 124;
+                endY = 125 + Math.random() * 180;
+            }
+
+            // 1. 顯示過場動畫並播放登場音效
+            overlay.classList.add('active');
+            playIntroSound();
+
+            setTimeout(() => {
+                overlay.classList.remove('active');
+
+                if (type === 'BALL') {
+                    resultPanel.className = 'result-panel';
+                    resType.innerText = '壞球';
+                    resDetail.innerText = `距離好球帶 ${distance} 公分`;
+                } else {
+                    resultPanel.className = 'result-panel strike';
+                    resType.innerText = '好球';
+                    resDetail.innerText = '精準通過好球帶';
+                }
+
+                // 2. 開始進球動畫並播放投球飛掠音效
+                setTimeout(() => {
+                    ball.style.opacity = '1';
+                    playSwooshSound();
+
+                    const startX = 427;
+                    const startY = 215;
+                    let progress = 0;
+
+                    const anim = setInterval(() => {
+                        progress += 0.05;
+
+                        let currentX = startX + (endX - startX) * progress;
+                        let currentY = startY + (endY - startY) * progress;
+                        let size = 10 + progress * 24;
+
+                        ball.style.left = `${currentX}px`;
+                        ball.style.top = `${currentY}px`;
+                        ball.style.width = `${size}px`;
+                        ball.style.height = `${size}px`;
+
+                        if (progress >= 1) {
+                            clearInterval(anim);
+                            // 3. 顯示結果卡片並播放判決音效
+                            setTimeout(() => {
+                                resultPanel.classList.add('show');
+                                playResultSound(type);
+                            }, 150);
+                        }
+                    }, 18);
+                }, 200);
+
+            }, 1200);
+        }
+    </script>
+</body>
+</html>
